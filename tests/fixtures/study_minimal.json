@@ -1,0 +1,20 @@
+{
+  "protocolSection": {
+    "identificationModule": {"nctId": "NCT00000001", "briefTitle": "Example Diabetes Study"},
+    "statusModule": {"overallStatus": "RECRUITING"},
+    "conditionsModule": {"conditions": ["Type 2 Diabetes"]},
+    "eligibilityModule": {
+      "eligibilityCriteria": "Inclusion Criteria:\n\n* Age 18-75\n* HbA1c 7-10%\n\nExclusion Criteria:\n\n* Heart failure",
+      "sex": "ALL",
+      "minimumAge": "18 Years",
+      "maximumAge": "75 Years"
+    },
+    "contactsLocationsModule": {
+      "locations": [
+        {"city": "Basel", "country": "Switzerland"},
+        {"city": "Freiburg", "country": "Germany"},
+        {"city": "Zurich", "country": "Switzerland"}
+      ]
+    }
+  }
+}

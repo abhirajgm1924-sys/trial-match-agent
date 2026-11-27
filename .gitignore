@@ -1,0 +1,18 @@
+# secrets
+.env
+
+# local data, caches, downloads
+data/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
