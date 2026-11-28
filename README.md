@@ -32,7 +32,7 @@ expert relevance judgments (eligible / excluded / not relevant).
 |---|---|---|
 | Data | ClinicalTrials.gov API v2 client with on-disk cache; TREC 2022 topics + judgments | ✅ Session 1 |
 | Models | Provider-agnostic wrapper: Gemini (chat, free tier) and Azure AI Foundry `text-embedding-3-large` (embeddings) | ✅ Session 1 |
-| Ingestion | Normalised trial table; criteria split into inclusion / exclusion items | ⏳ |
+| Ingestion | Own parser for the raw TREC trial XML (resumable, checksum-verified download); judged trials → Parquet; criteria cleaned and split into inclusion / exclusion rules | ✅ Session 2 |
 | Retrieval | Hybrid search (BM25 + dense) in Qdrant, evaluated on TREC | ⏳ |
 | Eligibility | Criterion-level checks with structured outputs, evaluated on TREC | ⏳ |
 | Agent | LangGraph orchestration, live API tool, human-review flag | ⏳ |
