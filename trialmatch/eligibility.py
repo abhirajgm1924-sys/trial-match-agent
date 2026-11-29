@@ -69,6 +69,22 @@ patient is not pregnant). Do not invent test results.
 """
 
 
+# v2 (Session 5): fixes "alternative" rules being marked violated, and summary/verdict mismatch.
+PROMPT_V2 = (
+    PROMPT
+    + """- Alternatives: some inclusion rules list several groups or conditions where meeting ANY \
+ONE is enough (for example "one of the following", or consecutive lines naming different \
+diseases, ages or populations). If the patient meets one alternative, mark the others \
+satisfied too. Mark alternatives violated only if the patient meets none of them.
+- A rule written for a different group than the patient (for example rules about women \
+when the patient is male, or about children when the patient is an adult) is satisfied, \
+unless it clearly excludes the patient.
+- The summary must agree with the verdicts: if any rule is violated, name it.
+"""
+)
+PROMPTS = {"v1": PROMPT, "v2": PROMPT_V2}
+
+
 def structured_check(age: float | None, sex: str | None, trial: dict[str, Any]) -> str | None:
     """Return a reason if age or sex rule out the patient, else None."""
     min_age, max_age = trial.get("min_age_years"), trial.get("max_age_years")
@@ -98,11 +114,13 @@ def format_rules(rules: Sequence[dict[str, Any]]) -> tuple[str, int]:
     return "\n".join(lines), len(lines)
 
 
-def build_prompt(patient: str, trial: dict[str, Any], rules: Sequence[dict[str, Any]]) -> str:
+def build_prompt(
+    patient: str, trial: dict[str, Any], rules: Sequence[dict[str, Any]], version: str = "v1"
+) -> str:
     rules_text, _ = format_rules(rules)
     conditions = trial.get("conditions")
     conditions_text = "; ".join(map(str, conditions)) if conditions is not None else ""
-    return PROMPT.format(
+    return PROMPTS[version].format(
         patient=patient.strip(),
         nct_id=trial["nct_id"],
         title=trial.get("brief_title", ""),

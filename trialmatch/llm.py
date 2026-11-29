@@ -141,3 +141,52 @@ def list_gemini_models(settings: Settings) -> list[str]:
         if "generateContent" in actions:
             names.append((model.name or "").removeprefix("models/"))
     return sorted(names)
+
+
+# ---------- shared helpers for scripts and the agent (Session 5) ----------
+
+
+class QuotaExhausted(Exception):
+    """The provider's daily request limit is used up; cached work is kept, resume later."""
+
+
+class RateLimiter:
+    """Keep real model calls under a requests-per-minute limit (free tier: 15 RPM)."""
+
+    def __init__(self, rpm: float = 14) -> None:
+        self.interval = 60 / rpm if rpm > 0 else 0.0
+        self.last = 0.0
+
+    def wait(self) -> None:
+        delay = self.interval - (time.time() - self.last)
+        if delay > 0:
+            time.sleep(delay)
+        self.last = time.time()
+
+
+def cached_structured(
+    prompt: str,
+    schema: type[T],
+    settings: Settings,
+    cache,
+    version: str,
+    limiter: RateLimiter | None = None,
+    generate: Callable[[str, type[T], Settings], T] | None = None,
+) -> tuple[T, bool]:
+    """Structured call with an on-disk cache. Returns (answer, came_from_cache)."""
+    from trialmatch.cache import JsonCache
+
+    key = JsonCache.key(settings.chat_model, prompt, version)
+    stored = cache.get(key)
+    if stored is not None:
+        return schema.model_validate(stored), True
+    if limiter is not None:
+        limiter.wait()
+    try:
+        answer = (generate or generate_structured)(prompt, schema, settings)
+    except Exception as exc:
+        if http_status(exc) == 429:
+            raise QuotaExhausted(str(exc)) from exc
+        raise
+    cache.set(key, answer.model_dump())
+    return answer, False

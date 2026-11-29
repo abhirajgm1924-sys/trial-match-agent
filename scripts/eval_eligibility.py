@@ -33,7 +33,6 @@ from trialmatch.patient import extract_age, extract_sex
 from trialmatch.trec import load_qrels, load_topics
 
 EVAL_DIR = DATA_DIR / "eval"
-SCHEMA_VERSION = "TrialAssessment-v1"
 GOLD_NAMES = {2: "eligible", 1: "excluded", 0: "not_relevant"}
 LABEL_ORDER = {"eligible": 0, "excluded": 1, "not_relevant": 2}
 
@@ -49,6 +48,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--model", default=None, help="override CHAT_MODEL")
     parser.add_argument("--rpm", type=float, default=14, help="max model calls per minute")
     parser.add_argument("--show", type=int, default=0, help="print N assessments in full")
+    parser.add_argument("--prompt", choices=["v1", "v2"], default="v1", help="prompt version")
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -73,7 +73,10 @@ def main(argv: list[str] | None = None) -> None:
     rows, calls, cached_hits, errors, shown = [], 0, 0, 0, 0
     last_call = 0.0
     started = time.time()
-    print(f"Model: {settings.chat_model} | patients: {len(topic_ids)} | top-{args.k} trials each")
+    print(
+        f"Model: {settings.chat_model} | prompt {args.prompt} | "
+        f"patients: {len(topic_ids)} | top-{args.k} trials each"
+    )
 
     try:
         for topic_id in topic_ids:
@@ -86,8 +89,10 @@ def main(argv: list[str] | None = None) -> None:
                 assessment, from_cache = None, False
 
                 if reason is None:  # only ask the model if age/sex don't already decide
-                    prompt = build_prompt(patient, trial, rules)
-                    key = JsonCache.key(settings.chat_model, prompt, SCHEMA_VERSION)
+                    prompt = build_prompt(patient, trial, rules, args.prompt)
+                    key = JsonCache.key(
+                        settings.chat_model, prompt, f"TrialAssessment-{args.prompt}"
+                    )
                     stored = cache.get(key)
                     if stored is not None:
                         assessment, from_cache = TrialAssessment.model_validate(stored), True
@@ -158,7 +163,8 @@ def print_assessment(patient, trial, rules, assessment, label, gold) -> None:
 def report(rows, runs, labels, args, calls, cached_hits, errors, seconds) -> None:
     df = pd.DataFrame(rows)
     EVAL_DIR.mkdir(parents=True, exist_ok=True)
-    df.to_csv(EVAL_DIR / "eligibility_predictions.csv", index=False)
+    suffix = "" if args.prompt == "v1" else f"_{args.prompt}"
+    df.to_csv(EVAL_DIR / f"eligibility_predictions{suffix}.csv", index=False)
 
     names = ["eligible", "excluded", "not_relevant"]
     confusion = pd.crosstab(df["gold"], df["predicted"]).reindex(
@@ -195,6 +201,7 @@ def report(rows, runs, labels, args, calls, cached_hits, errors, seconds) -> Non
 
     summary = {
         "model": get_settings().chat_model if not args.model else args.model,
+        "prompt": args.prompt,
         "patients": int(df["topic"].nunique()),
         "pairs": len(df),
         "decided_by_age_or_sex": int(df["structural_reason"].notna().sum()),
@@ -209,7 +216,7 @@ def report(rows, runs, labels, args, calls, cached_hits, errors, seconds) -> Non
         "rerank_after": {k: mean(v) for k, v in after.items()},
         "minutes": round(seconds / 60, 1),
     }
-    (EVAL_DIR / "eligibility_summary.json").write_text(json.dumps(summary, indent=2))
+    (EVAL_DIR / f"eligibility_summary{suffix}.json").write_text(json.dumps(summary, indent=2))
 
     print(
         f"\nPairs checked: {len(df)} ({summary['patients']} patients) | new calls {calls} | "

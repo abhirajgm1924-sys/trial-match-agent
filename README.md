@@ -35,7 +35,7 @@ expert relevance judgments (eligible / excluded / not relevant).
 | Ingestion | Own parser for the raw TREC trial XML (resumable, checksum-verified download); judged trials → Parquet; criteria cleaned and split into inclusion / exclusion rules | ✅ Session 2 |
 | Retrieval | Keyword (BM25), meaning (Azure `text-embedding-3-large`, 1024 dims) and hybrid (RRF) search, evaluated on TREC; resumable embedding of 26,585 trials (≈ 5.4M tokens) | ✅ Session 3 |
 | Eligibility | Age/sex checked in code first; Gemini judges each text rule (satisfied / violated / unknown) with pydantic-validated JSON; code computes the final label; every answer cached, quota-safe and resumable | ✅ Session 4 |
-| Agent | LangGraph orchestration, live API tool, human-review flag | ⏳ |
+| Agent | LangGraph workflow (understand → retrieve → check → rank): Gemini rewrites the note into likely diagnoses, hybrid search, rule checks, human-review flag; benchmark or live ClinicalTrials.gov search | ✅ Session 5 |
 | MCP | Tools exposed as an MCP server | ⏳ |
 | Ops | Tracing, cost and latency report, evaluation gate in CI | ⏳ |
 | Serving | FastAPI + Streamlit, Docker, Terraform, Azure Container Apps | ⏳ |
@@ -89,6 +89,29 @@ model call; 0 malformed model answers.
 - Unknown rules (information missing from the patient note) count as "not violated", so some
   trials are called eligible too optimistically. A candidate for a human-review flag (Session 5).
 
+### Agent and query rewriting (Session 5)
+
+Patient notes describe symptoms; trials are indexed by diagnoses. The agent first asks Gemini
+for the likely diagnoses and a registry-style search line, then searches with that.
+
+| Search (50 patients) | nDCG@10 | P@10 | Recall@100 |
+|---|---|---|---|
+| Dense on raw note (Session 3 best) | 0.539 | 0.428 | 0.385 |
+| Dense on rewrite | 0.626 | 0.500 | 0.445 |
+| Dense, note + rewrite fused | 0.616 | 0.488 | 0.434 |
+| Keyword (BM25) on rewrite | 0.612 | 0.476 | 0.443 |
+| **Hybrid on rewrite** (BM25 + fused dense, RRF) | **0.656** | **0.530** | **0.456** |
+
+- Rewriting lifts nDCG@10 by 22% and P@10 by 24% over the Session 3 baseline.
+- Keyword search nearly doubles (0.329 → 0.612) once the query contains diagnosis words, so
+  hybrid search now beats dense alone, as predicted in Session 3. Hybrid is the agent's default.
+- Example: a note about a 19-year-old with a "baby face", infantile testes and no sense of
+  smell is rewritten to *Kallmann syndrome, hypogonadotropic hypogonadism*.
+- The review flag (≥ half the rules unknown) caught a trial the checker called eligible but the
+  experts excluded: it needed tests the note doesn't mention.
+- Known issue: rules that are alternatives ("one of the following groups") are sometimes marked
+  violated one by one. Prompt v2 addresses this and is evaluated against v1 on the same 500 pairs.
+
 ⏳ Still to come: cost and latency per patient, open-weight vs proprietary
 model comparison, live demo link.
 
@@ -114,6 +137,8 @@ python -m scripts.ingest_trec_corpus     # downloads ~1.8 GB once
 python -m scripts.embed_trials           # Azure embeddings, resumable
 python -m scripts.eval_retrieval
 python -m scripts.eval_eligibility       # ~500 Gemini calls, resumable across days
+python -m scripts.eval_query_rewrite     # 50 Gemini calls
+python -m scripts.run_agent --topic 1    # or: --file note.txt --live --location Switzerland
 ```
 
 ## Data sources and licences

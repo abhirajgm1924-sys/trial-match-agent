@@ -42,3 +42,21 @@ def embed(texts: list[str], settings: Settings, dimensions: int | None = None) -
         vectors=[item.embedding for item in response.data],
         total_tokens=response.usage.total_tokens,
     )
+
+
+def embed_cached(texts: list[str], settings: Settings, cache, dimensions: int = DEFAULT_DIMENSIONS):
+    """Embed texts, reusing cached vectors; only the missing ones are sent to Azure."""
+    from trialmatch.cache import JsonCache
+
+    keys = [
+        JsonCache.key("embed", settings.embedding_deployment, str(dimensions), t) for t in texts
+    ]
+    vectors = [cache.get(k) for k in keys]
+    missing = [i for i, v in enumerate(vectors) if v is None]
+    for start in range(0, len(missing), 64):
+        batch = missing[start : start + 64]
+        result = embed([texts[i] for i in batch], settings, dimensions)
+        for i, vector in zip(batch, result.vectors, strict=True):
+            cache.set(keys[i], vector)
+            vectors[i] = vector
+    return vectors
