@@ -1,0 +1,33 @@
+{
+  "fingerprints": {
+    "query_prompt": "112dc6a71078f238",
+    "retrieval": "04fc4557d89db9e2"
+  },
+  "metrics": {
+    "dense (note)": {
+      "ndcg@10": 0.5395,
+      "p@10": 0.428,
+      "recall@100": 0.3852
+    },
+    "dense (rewrite)": {
+      "ndcg@10": 0.6257,
+      "p@10": 0.5,
+      "recall@100": 0.4454
+    },
+    "dense (fused)": {
+      "ndcg@10": 0.6155,
+      "p@10": 0.488,
+      "recall@100": 0.434
+    },
+    "bm25 (rewrite)": {
+      "ndcg@10": 0.6117,
+      "p@10": 0.476,
+      "recall@100": 0.4427
+    },
+    "hybrid (rewrite)": {
+      "ndcg@10": 0.6558,
+      "p@10": 0.53,
+      "recall@100": 0.4561
+    }
+  }
+}

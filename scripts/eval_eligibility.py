@@ -27,9 +27,11 @@ from trialmatch.eligibility import (
     format_rules,
     structured_check,
 )
+from trialmatch.evalgate import save_result
 from trialmatch.llm import generate_structured, http_status
 from trialmatch.metrics import ndcg_at_k, precision_at_k
 from trialmatch.patient import extract_age, extract_sex
+from trialmatch.tracing import set_attributes, setup_tracing, tracer
 from trialmatch.trec import load_qrels, load_topics
 
 EVAL_DIR = DATA_DIR / "eval"
@@ -51,6 +53,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--prompt", choices=["v1", "v2"], default="v1", help="prompt version")
     args = parser.parse_args(argv)
 
+    trace_file = setup_tracing(f"eval_eligibility_{args.prompt}")
     settings = get_settings()
     if args.model:
         settings = dataclasses.replace(settings, chat_model=args.model)
@@ -83,58 +86,69 @@ def main(argv: list[str] | None = None) -> None:
             patient = topics[topic_id]
             age, sex = extract_age(patient), extract_sex(patient)
             for rank, nct_id in enumerate(runs[topic_id][: args.k], start=1):
-                trial = trial_by_id[nct_id]
-                rules = rules_by_id.get(nct_id, [])
-                reason = structured_check(age, sex, trial)
-                assessment, from_cache = None, False
+                with tracer.start_as_current_span("eligibility.pair"):
+                    trial = trial_by_id[nct_id]
+                    rules = rules_by_id.get(nct_id, [])
+                    reason = structured_check(age, sex, trial)
+                    assessment, from_cache = None, False
 
-                if reason is None:  # only ask the model if age/sex don't already decide
-                    prompt = build_prompt(patient, trial, rules, args.prompt)
-                    key = JsonCache.key(
-                        settings.chat_model, prompt, f"TrialAssessment-{args.prompt}"
+                    if reason is None:  # only ask the model if age/sex don't already decide
+                        prompt = build_prompt(patient, trial, rules, args.prompt)
+                        key = JsonCache.key(
+                            settings.chat_model, prompt, f"TrialAssessment-{args.prompt}"
+                        )
+                        stored = cache.get(key)
+                        if stored is not None:
+                            assessment, from_cache = TrialAssessment.model_validate(stored), True
+                            cached_hits += 1
+                        else:
+                            wait = 60 / args.rpm - (time.time() - last_call)
+                            if wait > 0:
+                                time.sleep(wait)  # stay under the free tier's per-minute limit
+                            last_call = time.time()
+                            try:
+                                assessment = generate_structured(prompt, TrialAssessment, settings)
+                                cache.set(key, assessment.model_dump())
+                                calls += 1
+                            except ValidationError:
+                                errors += 1  # model returned malformed JSON; counted, skipped
+                            except Exception as exc:
+                                if http_status(exc) == 429:
+                                    raise QuotaExhausted from exc
+                                raise
+
+                    label = final_label(assessment, reason)
+                    gold = labels[topic_id].get(nct_id, 0)
+                    statuses = (
+                        Counter(r.status for r in assessment.rules) if assessment else Counter()
                     )
-                    stored = cache.get(key)
-                    if stored is not None:
-                        assessment, from_cache = TrialAssessment.model_validate(stored), True
-                        cached_hits += 1
-                    else:
-                        wait = 60 / args.rpm - (time.time() - last_call)
-                        if wait > 0:
-                            time.sleep(wait)  # stay under the free tier's per-minute limit
-                        last_call = time.time()
-                        try:
-                            assessment = generate_structured(prompt, TrialAssessment, settings)
-                            cache.set(key, assessment.model_dump())
-                            calls += 1
-                        except ValidationError:
-                            errors += 1  # model returned malformed JSON; counted, skipped
-                        except Exception as exc:
-                            if http_status(exc) == 429:
-                                raise QuotaExhausted from exc
-                            raise
-
-                label = final_label(assessment, reason)
-                gold = labels[topic_id].get(nct_id, 0)
-                statuses = Counter(r.status for r in assessment.rules) if assessment else Counter()
-                rows.append(
-                    {
-                        "topic": topic_id,
-                        "rank": rank,
-                        "nct_id": nct_id,
-                        "gold": GOLD_NAMES[gold],
-                        "predicted": label,
-                        "structural_reason": reason,
-                        "relevant": assessment.relevant if assessment else None,
-                        "rules_shown": format_rules(rules)[1],
-                        "violated": statuses["violated"],
-                        "unknown": statuses["unknown"],
-                        "summary": assessment.summary if assessment else reason,
-                        "from_cache": from_cache,
-                    }
-                )
-                if assessment and shown < args.show:
-                    shown += 1
-                    print_assessment(patient, trial, rules, assessment, label, GOLD_NAMES[gold])
+                    rows.append(
+                        {
+                            "topic": topic_id,
+                            "rank": rank,
+                            "nct_id": nct_id,
+                            "gold": GOLD_NAMES[gold],
+                            "predicted": label,
+                            "structural_reason": reason,
+                            "relevant": assessment.relevant if assessment else None,
+                            "rules_shown": format_rules(rules)[1],
+                            "violated": statuses["violated"],
+                            "unknown": statuses["unknown"],
+                            "summary": assessment.summary if assessment else reason,
+                            "from_cache": from_cache,
+                        }
+                    )
+                    set_attributes(
+                        topic=topic_id,
+                        nct_id=nct_id,
+                        label=label,
+                        gold=GOLD_NAMES[gold],
+                        from_cache=from_cache,
+                        by_age_sex=reason is not None,
+                    )
+                    if assessment and shown < args.show:
+                        shown += 1
+                        print_assessment(patient, trial, rules, assessment, label, GOLD_NAMES[gold])
             done = len({r["topic"] for r in rows})
             print(f"  patient {topic_id} done ({done}/{len(topic_ids)}) | new calls {calls}")
     except QuotaExhausted:
@@ -144,6 +158,7 @@ def main(argv: list[str] | None = None) -> None:
         print("Nothing to evaluate yet.")
         return
     report(rows, runs, labels, args, calls, cached_hits, errors, time.time() - started)
+    print(f"Trace: {trace_file}  (python -m scripts.trace_report)")
 
 
 def print_assessment(patient, trial, rules, assessment, label, gold) -> None:
@@ -217,6 +232,8 @@ def report(rows, runs, labels, args, calls, cached_hits, errors, seconds) -> Non
         "minutes": round(seconds / 60, 1),
     }
     (EVAL_DIR / f"eligibility_summary{suffix}.json").write_text(json.dumps(summary, indent=2))
+    if len(df) == 500:  # only a complete standard run (50 patients x top 10) counts for CI
+        save_result(f"eligibility_{args.prompt}", [f"eligibility_{args.prompt}"], summary)
 
     print(
         f"\nPairs checked: {len(df)} ({summary['patients']} patients) | new calls {calls} | "

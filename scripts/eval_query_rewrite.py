@@ -23,10 +23,12 @@ import pandas as pd
 from trialmatch.cache import JsonCache
 from trialmatch.config import DATA_DIR, get_settings
 from trialmatch.embeddings import embed_cached
+from trialmatch.evalgate import save_result
 from trialmatch.llm import QuotaExhausted, RateLimiter, cached_structured
 from trialmatch.metrics import evaluate, mean_metrics
 from trialmatch.query import PROFILE_VERSION, PatientProfile, build_rewrite_prompt, query_text
 from trialmatch.search import BM25Index, DenseIndex, reciprocal_rank_fusion, trial_document
+from trialmatch.tracing import setup_tracing
 from trialmatch.trec import load_qrels, load_topics
 
 INDEX_DIR, EVAL_DIR = DATA_DIR / "index", DATA_DIR / "eval"
@@ -40,6 +42,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--show", type=int, default=3, help="print N rewrites")
     args = parser.parse_args(argv)
 
+    trace_file = setup_tracing("eval_query_rewrite")
     settings = get_settings()
     if args.model:
         settings = dataclasses.replace(settings, chat_model=args.model)
@@ -107,6 +110,7 @@ def main(argv: list[str] | None = None) -> None:
     EVAL_DIR.mkdir(parents=True, exist_ok=True)
     (EVAL_DIR / "rewrite_runs.json").write_text(json.dumps(runs))
     (EVAL_DIR / "rewrite_summary.json").write_text(json.dumps(summary, indent=2))
+    save_result("retrieval", ["query_prompt", "retrieval"], summary)
     (EVAL_DIR / "patient_profiles.json").write_text(
         json.dumps({t: p.model_dump() for t, p in profiles.items()}, indent=2)
     )
@@ -116,6 +120,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{method:<18} {m['ndcg@10']:>8.3f} {m['p@10']:>6.3f} {m['recall@100']:>11.3f}")
     best = max(summary, key=lambda m: summary[m]["ndcg@10"])
     print(f"\nBest by nDCG@10: {best}. Saved to {EVAL_DIR}")
+    print(f"Trace: {trace_file}")
 
 
 if __name__ == "__main__":

@@ -18,3 +18,5 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -q
+      - name: Eval gate (no API calls)
+        run: python -m scripts.eval_gate

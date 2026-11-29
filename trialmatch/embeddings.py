@@ -7,6 +7,7 @@ from functools import lru_cache
 
 from trialmatch.config import Settings
 from trialmatch.llm import with_retries
+from trialmatch.tracing import set_attributes, tracer
 
 # text-embedding-3-large returns 3072 numbers by default; it can shorten them on request.
 # 1024 keeps nearly all the quality at a third of the storage (same price per token).
@@ -35,9 +36,14 @@ def embed(texts: list[str], settings: Settings, dimensions: int | None = None) -
         settings.azure_openai_api_version,
     )
     kwargs = {"dimensions": dimensions} if dimensions else {}
-    response = with_retries(
-        lambda: client.embeddings.create(model=settings.embedding_deployment, input=texts, **kwargs)
-    )
+    with tracer.start_as_current_span("embed"):
+        set_attributes(model=settings.embedding_deployment, texts=len(texts))
+        response = with_retries(
+            lambda: client.embeddings.create(
+                model=settings.embedding_deployment, input=texts, **kwargs
+            )
+        )
+        set_attributes(input_tokens=response.usage.total_tokens)
     return EmbeddingResult(
         vectors=[item.embedding for item in response.data],
         total_tokens=response.usage.total_tokens,

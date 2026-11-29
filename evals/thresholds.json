@@ -1,0 +1,12 @@
+{
+  "retrieval": {
+    "hybrid (rewrite).ndcg@10": 0.63,
+    "hybrid (rewrite).p@10": 0.50,
+    "hybrid (rewrite).recall@100": 0.43
+  },
+  "eligibility_v1": {
+    "accuracy": 0.58,
+    "per_class.eligible.recall": 0.72,
+    "rerank_after.ndcg@5": 0.64
+  }
+}

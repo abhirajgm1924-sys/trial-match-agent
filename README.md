@@ -37,7 +37,7 @@ expert relevance judgments (eligible / excluded / not relevant).
 | Eligibility | Age/sex checked in code first; Gemini judges each text rule (satisfied / violated / unknown) with pydantic-validated JSON; code computes the final label; every answer cached, quota-safe and resumable | ✅ Session 4 |
 | Agent | LangGraph workflow (understand → retrieve → check → rank): Gemini rewrites the note into likely diagnoses, hybrid search, rule checks, human-review flag; benchmark or live ClinicalTrials.gov search | ✅ Session 5 |
 | MCP | MCP server (official SDK 2.x, stdio): 4 tools (`understand_patient`, `search_trials`, `check_eligibility`, `match_trials`) with typed outputs + a `trial://{nct_id}` resource; works in Claude Desktop, VS Code, Cursor | ✅ Session 6 |
-| Ops | Tracing, cost and latency report, evaluation gate in CI | ⏳ |
+| Ops | OpenTelemetry tracing of every agent step, model call and embedding (tokens, latency, cache hits, retries); cost/latency report; eval gate in CI that fails on stale or regressed results without calling any model | ✅ Session 7 |
 | Serving | FastAPI + Streamlit, Docker, Terraform, Azure Container Apps | ⏳ |
 
 ## R — Result
@@ -112,6 +112,9 @@ for the likely diagnoses and a registry-style search line, then searches with th
 - Known issue: rules that are alternatives ("one of the following groups") are sometimes marked
   violated one by one. Prompt v2 addresses this and is evaluated against v1 on the same 500 pairs.
 
+Known limitation: a few trials have a heading such as "Eligibility" stored as rule 1;
+the checker marks it satisfied or unknown, so it doesn't change labels.
+
 ⏳ Still to come: cost and latency per patient, open-weight vs proprietary
 model comparison, live demo link.
 
@@ -140,7 +143,21 @@ python -m scripts.eval_eligibility       # ~500 Gemini calls, resumable across d
 python -m scripts.eval_query_rewrite     # 50 Gemini calls
 python -m scripts.run_agent --topic 1    # or: --file note.txt --live --location Switzerland
 python -m scripts.mcp_smoke              # starts the MCP server and calls it
+python -m scripts.trace_report           # cost + latency from the newest trace
+python -m scripts.eval_gate              # the CI quality gate
 ```
+
+## Observability and quality gate
+
+- **Tracing:** every script and the MCP server write OpenTelemetry spans to `data/traces/`
+  (agent steps, model calls with input/output tokens, embeddings, cache hits, retries).
+  `python -m scripts.trace_report` turns them into latency percentiles, tokens per call,
+  cache hit rate and cost per patient at paid-tier prices. Swapping the file exporter for an
+  OTLP exporter sends the same spans to Azure Monitor, Jaeger or Langfuse.
+- **Eval gate:** each complete evaluation writes its scores to `evals/results/` with a
+  fingerprint of the prompts and search code it measured. CI runs `python -m scripts.eval_gate`:
+  editing a prompt without re-running the evaluation (stale), or scores below the floors in
+  `evals/thresholds.json` (regression), fail the build. No API keys or model calls in CI.
 
 ## Use it from Claude Desktop (MCP)
 

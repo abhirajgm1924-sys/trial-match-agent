@@ -19,6 +19,7 @@ from trialmatch.agent import run_agent
 from trialmatch.config import DATA_DIR, get_settings
 from trialmatch.llm import QuotaExhausted
 from trialmatch.tools import SEARCH_MODES, make_tools
+from trialmatch.tracing import setup_tracing
 from trialmatch.trec import load_qrels, load_topics
 
 GOLD = {2: "eligible", 1: "excluded", 0: "not relevant"}
@@ -37,6 +38,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--model", default=None)
     args = parser.parse_args(argv)
 
+    trace_file = setup_tracing("agent")
     settings = get_settings()
     if args.model:
         settings = dataclasses.replace(settings, chat_model=args.model)
@@ -78,7 +80,7 @@ def main(argv: list[str] | None = None) -> None:
     name = f"topic{args.topic}" if args.topic else args.file.stem
     out = out_dir / f"{name}{'_live' if args.live else ''}.json"
     out.write_text(json.dumps({k: v for k, v in state.items() if k != "candidates"}, indent=2))
-    print(f"Saved to {out}")
+    print(f"Saved to {out}\nTrace: {trace_file}")
 
 
 if __name__ == "__main__":

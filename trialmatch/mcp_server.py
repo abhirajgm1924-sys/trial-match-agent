@@ -222,7 +222,10 @@ def create_server(service: Any | None = None) -> MCPServer:
 def main() -> None:
     import logging
 
+    from trialmatch.tracing import setup_tracing
+
     logging.basicConfig(level=logging.WARNING)  # logs go to stderr; stdout is the MCP channel
+    setup_tracing("mcp")
     create_server().run("stdio")
 
 

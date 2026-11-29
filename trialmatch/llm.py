@@ -16,6 +16,7 @@ from typing import TypeVar
 from pydantic import BaseModel
 
 from trialmatch.config import Settings
+from trialmatch.tracing import set_attributes, tracer
 
 T = TypeVar("T", bound=BaseModel)
 R = TypeVar("R")
@@ -76,6 +77,7 @@ def with_retries(call: Callable[[], R], attempts: int = 6, base_delay_s: float =
             log.warning(
                 "model call failed (%s), retry %d/%d in %.0fs", code, attempt, attempts - 1, delay
             )
+            set_attributes(retries=attempt)
             time.sleep(delay)
     raise AssertionError("unreachable")
 
@@ -118,19 +120,28 @@ def generate_structured(prompt: str, schema: type[T], settings: Settings) -> T:
     from google.genai import types
 
     client = _gemini_client(settings)
-    response = with_retries(
-        lambda: client.models.generate_content(
-            model=settings.chat_model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=0,
-                response_mime_type="application/json",
-                response_schema=schema,
-            ),
+    with tracer.start_as_current_span("llm.generate"):
+        set_attributes(model=settings.chat_model, schema=schema.__name__, prompt_chars=len(prompt))
+        response = with_retries(
+            lambda: client.models.generate_content(
+                model=settings.chat_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0,
+                    response_mime_type="application/json",
+                    response_schema=schema,
+                ),
+            )
         )
-    )
-    # Validate ourselves rather than trusting the SDK's parsing.
-    return schema.model_validate_json(response.text or "")
+        usage = response.usage_metadata
+        if usage is not None:
+            set_attributes(
+                input_tokens=usage.prompt_token_count,
+                output_tokens=(usage.candidates_token_count or 0)
+                + (usage.thoughts_token_count or 0),
+            )
+        # Validate ourselves rather than trusting the SDK's parsing.
+        return schema.model_validate_json(response.text or "")
 
 
 def list_gemini_models(settings: Settings) -> list[str]:
@@ -177,16 +188,20 @@ def cached_structured(
     from trialmatch.cache import JsonCache
 
     key = JsonCache.key(settings.chat_model, prompt, version)
-    stored = cache.get(key)
-    if stored is not None:
-        return schema.model_validate(stored), True
-    if limiter is not None:
-        limiter.wait()
-    try:
-        answer = (generate or generate_structured)(prompt, schema, settings)
-    except Exception as exc:
-        if http_status(exc) == 429:
-            raise QuotaExhausted(str(exc)) from exc
-        raise
-    cache.set(key, answer.model_dump())
-    return answer, False
+    with tracer.start_as_current_span("llm.call"):
+        stored = cache.get(key)
+        set_attributes(
+            model=settings.chat_model, schema=schema.__name__, cache_hit=stored is not None
+        )
+        if stored is not None:
+            return schema.model_validate(stored), True
+        if limiter is not None:
+            limiter.wait()
+        try:
+            answer = (generate or generate_structured)(prompt, schema, settings)
+        except Exception as exc:
+            if http_status(exc) == 429:
+                raise QuotaExhausted(str(exc)) from exc
+            raise
+        cache.set(key, answer.model_dump())
+        return answer, False

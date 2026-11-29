@@ -21,6 +21,7 @@ from langgraph.graph import END, START, StateGraph
 from trialmatch.eligibility import TrialAssessment, final_label, structured_check
 from trialmatch.patient import extract_age, extract_sex
 from trialmatch.query import PatientProfile
+from trialmatch.tracing import set_attributes, tracer
 
 LABEL_ORDER = {"eligible": 0, "excluded": 1, "not_relevant": 2}
 REVIEW_UNKNOWN_SHARE = 0.5  # "eligible" but half the rules unknown → a human should look
@@ -117,11 +118,21 @@ def build_agent(tools: AgentTools):
     def has_candidates(state: AgentState) -> str:
         return "check" if state.get("candidates") else "rank"
 
+    def traced(name, fn):
+        def node(state: AgentState) -> AgentState:
+            with tracer.start_as_current_span(f"agent.{name}"):
+                return fn(state)
+
+        return node
+
     graph = StateGraph(AgentState)
-    graph.add_node("understand", understand)
-    graph.add_node("retrieve", retrieve)
-    graph.add_node("check", check)
-    graph.add_node("rank", rank)
+    for name, fn in [
+        ("understand", understand),
+        ("retrieve", retrieve),
+        ("check", check),
+        ("rank", rank),
+    ]:
+        graph.add_node(name, traced(name, fn))
     graph.add_edge(START, "understand")
     graph.add_edge("understand", "retrieve")
     graph.add_conditional_edges("retrieve", has_candidates, {"check": "check", "rank": "rank"})
@@ -131,4 +142,13 @@ def build_agent(tools: AgentTools):
 
 
 def run_agent(tools: AgentTools, patient: str, k: int = 10) -> AgentState:
-    return build_agent(tools).invoke({"patient": patient, "k": k, "log": []})
+    with tracer.start_as_current_span("agent.run"):
+        state = build_agent(tools).invoke({"patient": patient, "k": k, "log": []})
+        results = state.get("results", [])
+        set_attributes(
+            k=k,
+            trials=len(results),
+            eligible=sum(r["label"] == "eligible" for r in results),
+            needs_review=sum(r["needs_review"] for r in results),
+        )
+        return state
