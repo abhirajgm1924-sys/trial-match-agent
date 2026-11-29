@@ -38,7 +38,7 @@ expert relevance judgments (eligible / excluded / not relevant).
 | Agent | LangGraph workflow (understand → retrieve → check → rank): Gemini rewrites the note into likely diagnoses, hybrid search, rule checks, human-review flag; benchmark or live ClinicalTrials.gov search | ✅ Session 5 |
 | MCP | MCP server (official SDK 2.x, stdio): 4 tools (`understand_patient`, `search_trials`, `check_eligibility`, `match_trials`) with typed outputs + a `trial://{nct_id}` resource; works in Claude Desktop, VS Code, Cursor | ✅ Session 6 |
 | Ops | OpenTelemetry tracing of every agent step, model call and embedding (tokens, latency, cache hits, retries); cost/latency report; eval gate in CI that fails on stale or regressed results without calling any model | ✅ Session 7 |
-| Serving | FastAPI + Streamlit, Docker, Terraform, Azure Container Apps | ⏳ |
+| Serving | FastAPI web API + demo page (live ClinicalTrials.gov search), daily and per-visitor request limits to protect the free model quota; slim Docker image built and pushed to GHCR by GitHub Actions after tests and the eval gate pass; Azure Container Apps (scale to zero) | ✅ Session 8 |
 
 ## R — Result
 
@@ -146,6 +146,30 @@ python -m scripts.mcp_smoke              # starts the MCP server and calls it
 python -m scripts.trace_report           # cost + latency from the newest trace
 python -m scripts.eval_gate              # the CI quality gate
 ```
+
+## Web demo (FastAPI + Docker + Azure)
+
+The deployed demo uses **live** ClinicalTrials.gov search, so the container needs no
+benchmark data (the TREC index stays local for evaluation).
+
+```powershell
+# local, without Docker
+python -m uvicorn trialmatch.api:app --port 8000        # open http://localhost:8000
+
+# local, with Docker
+docker build -t trial-match-agent .
+docker run --rm -p 8000:8000 --env-file .env trial-match-agent
+```
+
+- `POST /api/match` with `{"note": "...", "location": "Switzerland", "k": 5}` returns ranked
+  trials with reasons; interactive API docs at `/docs`.
+- Protection for the free model tier: max 60 requests a day and 5 per visitor per 10 minutes
+  (`MAX_REQUESTS_PER_DAY`, `MAX_REQUESTS_PER_VISITOR`), note length 30–4,000 characters, k ≤ 5.
+- Every push to `main` that passes tests and the eval gate publishes
+  `ghcr.io/abhirajgm1924-sys/trial-match-agent:<sha>` and `:latest`.
+- Deploy or update on Azure Container Apps from Azure Cloud Shell:
+  `bash deploy/azure_containerapp.sh` (first time asks for the Gemini key and stores it as an
+  Azure secret; later runs take an image tag). Min replicas 0, so it costs ~nothing when idle.
 
 ## Observability and quality gate
 

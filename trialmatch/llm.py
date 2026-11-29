@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import logging
 import random
+import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from functools import lru_cache
 from typing import TypeVar
@@ -162,17 +164,29 @@ class QuotaExhausted(Exception):
 
 
 class RateLimiter:
-    """Keep real model calls under a requests-per-minute limit (free tier: 15 RPM)."""
+    """At most `rpm` real model calls in any 60-second window (free tier: 15 RPM).
 
-    def __init__(self, rpm: float = 14) -> None:
-        self.interval = 60 / rpm if rpm > 0 else 0.0
-        self.last = 0.0
+    Short bursts go through at once (a web request needs ~6 calls), long runs are paced.
+    Thread-safe, so web requests running in parallel share one budget.
+    """
+
+    def __init__(self, rpm: float = 14, window_s: float = 60.0) -> None:
+        self.rpm, self.window = int(rpm), window_s
+        self.calls: deque[float] = deque()
+        self.lock = threading.Lock()
 
     def wait(self) -> None:
-        delay = self.interval - (time.time() - self.last)
-        if delay > 0:
-            time.sleep(delay)
-        self.last = time.time()
+        if self.rpm <= 0:
+            return
+        with self.lock:
+            while True:
+                now = time.monotonic()
+                while self.calls and now - self.calls[0] >= self.window:
+                    self.calls.popleft()
+                if len(self.calls) < self.rpm:
+                    self.calls.append(now)
+                    return
+                time.sleep(self.window - (now - self.calls[0]) + 0.01)
 
 
 def cached_structured(

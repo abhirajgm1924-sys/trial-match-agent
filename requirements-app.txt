@@ -1,0 +1,12 @@
+# Only what the web app needs (the image skips ir_datasets, mcp, openai, pyarrow, test tools)
+requests
+python-dotenv
+pydantic
+google-genai
+langgraph>=1.2
+opentelemetry-sdk>=1.45
+numpy
+pandas
+rank_bm25
+fastapi>=0.115
+uvicorn>=0.30

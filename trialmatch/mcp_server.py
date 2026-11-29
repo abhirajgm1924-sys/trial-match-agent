@@ -17,12 +17,11 @@ from __future__ import annotations
 
 import json
 from functools import cached_property
-from typing import Any, Literal
+from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel, Field
 
 from trialmatch.agent import AgentTools, assess_candidate, run_agent
 from trialmatch.cache import JsonCache
@@ -30,42 +29,15 @@ from trialmatch.config import get_settings
 from trialmatch.ctgov import CtGovClient
 from trialmatch.llm import QuotaExhausted, RateLimiter
 from trialmatch.query import PatientProfile
+from trialmatch.schemas import (
+    DISCLAIMER,
+    CheckResult,
+    MatchResult,
+    SearchResult,
+    Source,
+    TrialSummary,
+)
 from trialmatch.tools import BenchmarkSearch, LiveSearch, make_check, make_understand
-
-DISCLAIMER = "Research demo on synthetic data. Not medical advice, not for clinical practice."
-Source = Literal["benchmark", "live"]
-
-
-class TrialSummary(BaseModel):
-    nct_id: str
-    title: str
-    conditions: list[str]
-    url: str
-
-
-class SearchResult(BaseModel):
-    likely_conditions: list[str]
-    trials: list[TrialSummary]
-
-
-class CheckResult(BaseModel):
-    nct_id: str
-    title: str
-    label: Literal["eligible", "excluded", "not_relevant"]
-    needs_review: bool = Field(description="True when a human should confirm the decision")
-    why: str
-    violated_rules: list[str]
-    rules_unknown: int
-    rules_checked: int
-    url: str
-
-
-class MatchResult(BaseModel):
-    likely_conditions: list[str]
-    search_query: str
-    steps: list[str]
-    results: list[CheckResult] = Field(description="Ranked: eligible first, then excluded")
-    disclaimer: str = DISCLAIMER
 
 
 class TrialService:

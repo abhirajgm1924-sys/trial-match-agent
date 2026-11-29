@@ -1,0 +1,14 @@
+# never ship secrets or local data in the image
+.env
+data/
+.venv/
+.git/
+.github/
+tests/
+scripts/
+evals/
+docs/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/

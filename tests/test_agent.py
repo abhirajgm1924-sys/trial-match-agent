@@ -144,9 +144,17 @@ def test_cached_structured_caches_and_maps_quota(tmp_path):
         cached_structured("new", PatientProfile, settings, cache, "v1", generate=over_quota)
 
 
-def test_rate_limiter_interval():
-    assert RateLimiter(15).interval == pytest.approx(4.0)
-    assert RateLimiter(0).interval == 0
+def test_rate_limiter_allows_burst_then_waits():
+    import time
+
+    limiter = RateLimiter(2, window_s=0.3)
+    start = time.monotonic()
+    limiter.wait()
+    limiter.wait()
+    assert time.monotonic() - start < 0.1  # burst of 2 goes straight through
+    limiter.wait()
+    assert time.monotonic() - start >= 0.29  # third call waits for the window
+    RateLimiter(0).wait()  # disabled
 
 
 def test_embed_cached_only_sends_missing(tmp_path, monkeypatch):

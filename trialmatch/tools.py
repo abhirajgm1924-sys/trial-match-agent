@@ -140,8 +140,10 @@ def make_tools(
     mode: str = "hybrid",
     rpm: float = 14,
     prompt: str = "v1",
+    cache: JsonCache | None = None,
+    limiter: RateLimiter | None = None,
 ) -> AgentTools:
-    cache, limiter = JsonCache(), RateLimiter(rpm)
+    cache, limiter = cache or JsonCache(), limiter or RateLimiter(rpm)
     search = LiveSearch(location) if live else BenchmarkSearch(settings, cache, mode)
     return AgentTools(
         understand=make_understand(settings, cache, limiter),
