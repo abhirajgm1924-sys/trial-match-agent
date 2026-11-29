@@ -86,3 +86,27 @@ def test_retries_network_errors():
         return result
 
     assert llm.with_retries(call) == "ok"
+
+
+def test_httpx_read_error_is_network_error():
+    class NetworkError(Exception):  # mimics httpx's class tree
+        pass
+
+    class ReadError(NetworkError):
+        pass
+
+    assert llm.is_network_error(ReadError("[WinError 10054] connection forcibly closed"))
+
+
+def test_wrapped_connection_reset_is_network_error():
+    class SdkError(Exception):
+        pass
+
+    try:
+        try:
+            raise ConnectionResetError(10054, "forcibly closed")
+        except ConnectionResetError as inner:
+            raise SdkError("request failed") from inner
+    except SdkError as outer:
+        assert llm.is_network_error(outer)
+    assert not llm.is_network_error(ValueError("bad input"))

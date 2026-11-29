@@ -34,7 +34,7 @@ expert relevance judgments (eligible / excluded / not relevant).
 | Models | Provider-agnostic wrapper: Gemini (chat, free tier) and Azure AI Foundry `text-embedding-3-large` (embeddings) | ✅ Session 1 |
 | Ingestion | Own parser for the raw TREC trial XML (resumable, checksum-verified download); judged trials → Parquet; criteria cleaned and split into inclusion / exclusion rules | ✅ Session 2 |
 | Retrieval | Keyword (BM25), meaning (Azure `text-embedding-3-large`, 1024 dims) and hybrid (RRF) search, evaluated on TREC; resumable embedding of 26,585 trials (≈ 5.4M tokens) | ✅ Session 3 |
-| Eligibility | Criterion-level checks with structured outputs, evaluated on TREC | ⏳ |
+| Eligibility | Age/sex checked in code first; Gemini judges each text rule (satisfied / violated / unknown) with pydantic-validated JSON; code computes the final label; every answer cached, quota-safe and resumable | ✅ Session 4 |
 | Agent | LangGraph orchestration, live API tool, human-review flag | ⏳ |
 | MCP | Tools exposed as an MCP server | ⏳ |
 | Ops | Tracing, cost and latency report, evaluation gate in CI | ⏳ |
@@ -59,7 +59,37 @@ setting, so scores are higher than official TREC runs over all 375,580 trials).
   stronger one down. Dense is the default; hybrid is re-tested after LLM query rewriting.
 - A patient has ~140 relevant trials on average, so Recall@100 cannot reach 1.0 (ceiling ≈ 0.7).
 
-⏳ Still to come: eligibility accuracy, cost and latency per patient, open-weight vs proprietary
+### Eligibility checking (Session 4)
+
+Top 10 dense results for each of the 50 patients = 500 patient–trial pairs, checked with
+`gemini-3.5-flash-lite` (free tier). 86 pairs were decided by the age/sex check in code with no
+model call; 0 malformed model answers.
+
+**Re-ranking the top 10 by verdict** (eligible → excluded → not relevant):
+
+| | Search only | + rule checker | Change |
+|---|---|---|---|
+| nDCG@5 | 0.559 | **0.669** | +20% |
+| P@5 | 0.448 | **0.568** | +27% |
+| nDCG@10 | 0.539 | **0.580** | +8% |
+| P@10 | 0.428 | 0.428 | — (same 10 trials, only re-ordered) |
+
+**Label accuracy against the expert judgments** (3 classes): accuracy 0.61, macro-F1 0.59.
+
+| Expert label ↓ / predicted → | eligible | excluded | not relevant |
+|---|---|---|---|
+| eligible (214) | **162** | 44 | 8 |
+| excluded (100) | 25 | **69** | 6 |
+| not relevant (186) | 42 | 70 | **74** |
+
+- Eligible trials: recall 0.76, precision 0.71, the class that matters most to a patient.
+- Main error: 70 "not relevant" trials predicted "excluded". TREC uses *excluded* for "right
+  condition, patient doesn't qualify", while a failed age/sex check here marks *any* trial
+  excluded. For the patient both mean "not for you", which is why re-ranking still helps.
+- Unknown rules (information missing from the patient note) count as "not violated", so some
+  trials are called eligible too optimistically. A candidate for a human-review flag (Session 5).
+
+⏳ Still to come: cost and latency per patient, open-weight vs proprietary
 model comparison, live demo link.
 
 ## L — Learning
@@ -80,6 +110,10 @@ python -m pytest -q
 python -m scripts.smoke_test_models
 python -m scripts.explore_ctgov
 python -m scripts.explore_trec
+python -m scripts.ingest_trec_corpus     # downloads ~1.8 GB once
+python -m scripts.embed_trials           # Azure embeddings, resumable
+python -m scripts.eval_retrieval
+python -m scripts.eval_eligibility       # ~500 Gemini calls, resumable across days
 ```
 
 ## Data sources and licences

@@ -42,14 +42,24 @@ NETWORK_ERROR_NAMES = {
     "ConnectError",
     "ConnectTimeout",
     "ReadTimeout",
+    "ReadError",
+    "WriteError",
     "RemoteProtocolError",
+    "NetworkError",  # httpx base class for connection drops
+    "TransportError",
 }
 
 
-def is_network_error(exc: Exception) -> bool:
-    if isinstance(exc, ConnectionError | TimeoutError):
-        return True
-    return any(cls.__name__ in NETWORK_ERROR_NAMES for cls in type(exc).__mro__)
+def is_network_error(exc: BaseException) -> bool:
+    """True for dropped/reset/timed-out connections, also when wrapped by an SDK error."""
+    seen = 0
+    while exc is not None and seen < 10:  # follow "raise X from Y" chains
+        if isinstance(exc, ConnectionError | TimeoutError):
+            return True
+        if any(cls.__name__ in NETWORK_ERROR_NAMES for cls in type(exc).__mro__):
+            return True
+        exc, seen = exc.__cause__ or exc.__context__, seen + 1
+    return False
 
 
 def with_retries(call: Callable[[], R], attempts: int = 6, base_delay_s: float = 2.0) -> R:
