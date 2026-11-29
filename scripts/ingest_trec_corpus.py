@@ -1,4 +1,4 @@
-"""Session 2 pipeline: download the TREC trial collection, keep the judged trials,
+"""Download the TREC trial collection, keep the judged trials,
 clean and split their eligibility criteria, and save tidy tables.
 
     python -m scripts.ingest_trec_corpus              # full run (downloads ~1.8 GB once)

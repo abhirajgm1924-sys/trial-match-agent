@@ -1,8 +1,8 @@
 """Minimal ClinicalTrials.gov API v2 client with an on-disk cache.
 
 Docs: https://clinicaltrials.gov/data-api/api
-Every response is cached under data/cache/ctgov/, so re-running exploration or tests
-never hits the API twice for the same request (polite to the API, and reproducible).
+Responses are cached under data/cache/ctgov/, so repeated runs don't hit the API twice
+for the same request.
 """
 
 from __future__ import annotations

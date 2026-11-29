@@ -1,9 +1,9 @@
-"""Session 5: does rewriting the patient note into diagnoses improve search?
+"""Does rewriting the patient note into likely diagnoses improve search?
 
     python -m scripts.eval_query_rewrite            # 50 Gemini calls (cached) + 50 embeddings
 
 Compares, over the 50 TREC 2022 patients:
-  dense (note)        — Session 3 baseline: embed the raw patient note
+  dense (note)        — baseline: embed the raw patient note
   dense (rewrite)     — embed the model's diagnoses + search line
   dense (fused)       — both rankings combined with RRF
   bm25 (rewrite)      — keyword search with the rewrite (it now has diagnosis words)

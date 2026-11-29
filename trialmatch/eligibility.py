@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-MAX_RULES = 40  # very long rule lists are cut (noted in the README); median is 11
+MAX_RULES = 40  # long rule lists get cut off; the median trial has 11 rules
 MAX_RULE_CHARS = 400
 
 Status = Literal["satisfied", "violated", "unknown"]
@@ -69,7 +69,8 @@ patient is not pregnant). Do not invent test results.
 """
 
 
-# v2 (Session 5): fixes "alternative" rules being marked violated, and summary/verdict mismatch.
+# v2 adds guidance for "one of the following" style rules, which v1 sometimes marked as
+# violated one by one, and asks for a summary that agrees with the verdicts.
 PROMPT_V2 = (
     PROMPT
     + """- Alternatives: some inclusion rules list several groups or conditions where meeting ANY \

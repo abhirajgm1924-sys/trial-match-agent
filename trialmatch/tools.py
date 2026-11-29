@@ -24,7 +24,7 @@ from trialmatch.llm import RateLimiter, cached_structured
 from trialmatch.query import PROFILE_VERSION, PatientProfile, build_rewrite_prompt, query_text
 from trialmatch.search import BM25Index, DenseIndex, reciprocal_rank_fusion, trial_document
 
-SEARCH_MODES = ("hybrid", "fused", "rewritten", "original")  # hybrid won in Session 5
+SEARCH_MODES = ("hybrid", "fused", "rewritten", "original")  # hybrid scored best, see README
 
 
 def make_understand(settings: Settings, cache: JsonCache, limiter: RateLimiter):
@@ -39,7 +39,7 @@ def make_understand(settings: Settings, cache: JsonCache, limiter: RateLimiter):
 
 
 def make_check(settings: Settings, cache: JsonCache, limiter: RateLimiter, prompt: str = "v1"):
-    # Cache key "TrialAssessment-v1" matches Session 4, so its answers are reused.
+    # Same cache key as scripts.eval_eligibility, so answers from evaluation runs are reused.
     def check(patient: str, trial: dict[str, Any]) -> TrialAssessment | None:
         text = build_prompt(patient, trial, trial.get("rules", []), prompt)
         assessment, _ = cached_structured(
@@ -51,9 +51,12 @@ def make_check(settings: Settings, cache: JsonCache, limiter: RateLimiter, promp
 
 
 class BenchmarkSearch:
-    """Search the judged trials. Modes (Session 5 scores, nDCG@10):
-    hybrid 0.656 = keyword(rewrite) + fused · fused 0.616 = dense(note) + dense(rewrite)
-    rewritten 0.626 · original 0.539 (Session 3 baseline)
+    """Search the judged benchmark trials.
+
+    original:  embed the raw note
+    rewritten: embed the model's diagnoses + search line
+    fused:     both of the above, merged with RRF
+    hybrid:    fused + BM25 on the rewrite (best on TREC 2022, the default)
     """
 
     def __init__(self, settings: Settings, cache: JsonCache, mode: str = "hybrid") -> None:

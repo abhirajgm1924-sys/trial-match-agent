@@ -9,9 +9,11 @@ So quality is checked on every push without CI calling a paid or rate-limited mo
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import inspect
 import json
+import textwrap
 from pathlib import Path
 from typing import Any
 
@@ -26,9 +28,18 @@ def _hash(*parts: str) -> str:
     return hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()[:16]
 
 
+def _code(fn) -> str:
+    """A function's structure without comments or docstrings, so tidying text isn't a change."""
+    node = ast.parse(textwrap.dedent(inspect.getsource(fn))).body[0]
+    body = node.body
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        node.body = body[1:] or [ast.Pass()]
+    return ast.dump(node)
+
+
 def fingerprints() -> dict[str, str]:
     """Hash of each measured component, computed from the current code."""
-    src = inspect.getsource
+    src = _code
     fps = {
         "query_prompt": _hash(query.PROMPT, query.PROFILE_VERSION, src(query.query_text)),
         "retrieval": _hash(

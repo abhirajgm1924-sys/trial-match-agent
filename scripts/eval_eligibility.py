@@ -1,10 +1,10 @@
-"""Session 4: check eligibility for each patient's top-k trials and score it on TREC 2022.
+"""Check eligibility for each patient's top-k trials and score it against the TREC labels.
 
     python -m scripts.eval_eligibility --topics 2 --k 5 --show 1   # smoke test, ~10 calls
     python -m scripts.eval_eligibility                             # full: 50 patients x top 10
 
-Candidates come from the dense search run (scripts.eval_retrieval). Every model answer is
-cached, so a run stopped by the daily quota simply continues the next day where it stopped.
+Candidates come from the dense run of scripts.eval_retrieval. Model answers are cached, so a
+run that hits the daily quota picks up where it left off the next day.
 """
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ def main(argv: list[str] | None = None) -> None:
                                 cache.set(key, assessment.model_dump())
                                 calls += 1
                             except ValidationError:
-                                errors += 1  # model returned malformed JSON; counted, skipped
+                                errors += 1  # malformed JSON from the model: count it and move on
                             except Exception as exc:
                                 if http_status(exc) == 429:
                                     raise QuotaExhausted from exc

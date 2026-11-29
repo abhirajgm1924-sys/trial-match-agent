@@ -2,7 +2,7 @@
 
 Topics come from ir_datasets; the qrels file is downloaded from NIST and cached.
 Relevance labels: 0 = not relevant, 1 = excluded (patient fails a criterion), 2 = eligible.
-The 375,580-trial corpus (~1.8 GB zipped) is NOT downloaded here; that's Session 2.
+The trial corpus itself (375,580 trials, ~1.8 GB zipped) is handled in corpus.py.
 """
 
 from __future__ import annotations

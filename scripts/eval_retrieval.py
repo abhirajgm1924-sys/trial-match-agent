@@ -4,7 +4,7 @@
 
 Runs BM25 always; dense and hybrid only if scripts.embed_trials has finished.
 Setting: we search the 26,585 judged trials (a re-ranking setting), so scores are higher
-than official TREC runs that searched all 375,580 trials. Stated in the README.
+than official TREC runs that searched all 375,580 trials.
 """
 
 from __future__ import annotations

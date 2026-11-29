@@ -132,3 +132,19 @@ def test_prompt_versions_have_different_fingerprints():
     fps = evalgate.fingerprints()
     assert fps["eligibility_v1"] != fps["eligibility_v2"]
     assert fps == evalgate.fingerprints()  # deterministic
+
+
+def test_fingerprint_ignores_comments_and_docstrings():
+    def a(x):
+        """Old docstring."""
+        return x + 1  # old comment
+
+    def b(x):
+        # rewritten comment
+        return x + 1
+
+    def c(x):
+        return x + 2
+
+    assert evalgate._code(a).replace("'a'", "'b'") == evalgate._code(b)
+    assert evalgate._code(b).replace("'b'", "'c'") != evalgate._code(c)

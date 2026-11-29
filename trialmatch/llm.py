@@ -1,7 +1,7 @@
 """Thin, provider-agnostic chat-model wrapper.
 
-Session 1 supports Gemini (free tier). Other providers get added behind the same two
-functions, so the agent code never imports a vendor SDK directly.
+Only Gemini is wired up for now. Other providers would slot in behind the same functions,
+so the rest of the code never imports a vendor SDK directly.
 """
 
 from __future__ import annotations
@@ -156,7 +156,7 @@ def list_gemini_models(settings: Settings) -> list[str]:
     return sorted(names)
 
 
-# ---------- shared helpers for scripts and the agent (Session 5) ----------
+# ---------- helpers shared by the scripts, the agent and the API ----------
 
 
 class QuotaExhausted(Exception):

@@ -1,7 +1,7 @@
 """Candidate retrieval: keyword search (BM25), meaning search (embeddings), and hybrid (RRF).
 
 All three return a ranked list of NCT IDs for a patient description. They only decide which
-trials are worth a closer look; checking the actual rules comes later (Session 4).
+trials are worth a closer look; the rule-by-rule check happens in eligibility.py.
 """
 
 from __future__ import annotations

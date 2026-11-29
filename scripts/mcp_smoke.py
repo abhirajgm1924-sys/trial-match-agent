@@ -3,7 +3,7 @@
     python -m scripts.mcp_smoke                  # lists tools, searches for patient 1
     python -m scripts.mcp_smoke --match          # also runs match_trials (k=3)
 
-Patient 1's rewrite and embeddings are cached from Session 5, so the search uses no quota.
+Patient 1's rewrite and embeddings are usually cached already, so this costs no quota.
 """
 
 from __future__ import annotations
