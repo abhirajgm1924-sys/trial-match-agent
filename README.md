@@ -36,7 +36,7 @@ expert relevance judgments (eligible / excluded / not relevant).
 | Retrieval | Keyword (BM25), meaning (Azure `text-embedding-3-large`, 1024 dims) and hybrid (RRF) search, evaluated on TREC; resumable embedding of 26,585 trials (≈ 5.4M tokens) | ✅ Session 3 |
 | Eligibility | Age/sex checked in code first; Gemini judges each text rule (satisfied / violated / unknown) with pydantic-validated JSON; code computes the final label; every answer cached, quota-safe and resumable | ✅ Session 4 |
 | Agent | LangGraph workflow (understand → retrieve → check → rank): Gemini rewrites the note into likely diagnoses, hybrid search, rule checks, human-review flag; benchmark or live ClinicalTrials.gov search | ✅ Session 5 |
-| MCP | Tools exposed as an MCP server | ⏳ |
+| MCP | MCP server (official SDK 2.x, stdio): 4 tools (`understand_patient`, `search_trials`, `check_eligibility`, `match_trials`) with typed outputs + a `trial://{nct_id}` resource; works in Claude Desktop, VS Code, Cursor | ✅ Session 6 |
 | Ops | Tracing, cost and latency report, evaluation gate in CI | ⏳ |
 | Serving | FastAPI + Streamlit, Docker, Terraform, Azure Container Apps | ⏳ |
 
@@ -139,7 +139,38 @@ python -m scripts.eval_retrieval
 python -m scripts.eval_eligibility       # ~500 Gemini calls, resumable across days
 python -m scripts.eval_query_rewrite     # 50 Gemini calls
 python -m scripts.run_agent --topic 1    # or: --file note.txt --live --location Switzerland
+python -m scripts.mcp_smoke              # starts the MCP server and calls it
 ```
+
+## Use it from Claude Desktop (MCP)
+
+The agent's tools are available to any MCP client. In Claude Desktop, open the config file
+(`%APPDATA%\Claude\claude_desktop_config.json` on Windows) and add:
+
+```json
+{
+  "mcpServers": {
+    "trial-match": {
+      "command": "C:\\dev\\trial-match-agent\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "trialmatch.mcp_server"],
+      "env": { "PYTHONPATH": "C:\\dev\\trial-match-agent" }
+    }
+  }
+}
+```
+
+Restart Claude Desktop, then ask for example: *"Use trial-match to find trials for this patient:
+…"*. Test without a client: `python -m scripts.mcp_smoke`.
+
+| Tool | What it does |
+|---|---|
+| `understand_patient` | note → likely diagnoses, key findings, search line |
+| `search_trials` | note → candidate trials (`source`: benchmark index or live ClinicalTrials.gov, optional country) |
+| `check_eligibility` | note + NCT ID → eligible / excluded / not relevant, violated rules, review flag |
+| `match_trials` | the full agent: search, check, rank, flag for human review |
+| `trial://{nct_id}` (resource) | trial details with numbered eligibility rules |
+
+All tools are read-only, return typed JSON, and report a used-up model quota as a clear error.
 
 ## Data sources and licences
 

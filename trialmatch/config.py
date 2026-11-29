@@ -13,9 +13,12 @@ from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 
-load_dotenv()
+# Absolute paths, so tools started from another folder (e.g. by an MCP client) still find
+# the .env file and the data.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(REPO_ROOT / ".env")
 
-DATA_DIR = Path(os.getenv("DATA_DIR", "data"))
+DATA_DIR = Path(os.getenv("DATA_DIR", REPO_ROOT / "data"))
 CACHE_DIR = DATA_DIR / "cache"
 
 
