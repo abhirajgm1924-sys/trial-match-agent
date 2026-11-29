@@ -16,6 +16,10 @@ from trialmatch.config import DATA_DIR
 PROCESSED = DATA_DIR / "processed"
 
 
+def _age(value: float) -> str:
+    return "any" if pd.isna(value) else f"{value:g}"
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--n", type=int, default=3)
@@ -40,14 +44,15 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{trial['nct_id']} | {trial['brief_title']}")
         print(
             f"structure={trial['criteria_structure']}  gender={trial['gender']}  "
-            f"age={trial['min_age_years']}–{trial['max_age_years']}"
+            f"age={_age(trial['min_age_years'])}–{_age(trial['max_age_years'])}"
         )
         print("-" * 40 + " RAW (first 1200 chars)")
         print(trial["criteria_raw"][:1200])
         print("-" * 40 + " SPLIT")
         rows = criteria[criteria["nct_id"] == trial["nct_id"]].sort_values("position")
         for _, rule in rows.iterrows():
-            context = f"[{rule['context']}] " if rule["context"] else ""
+            has_context = isinstance(rule["context"], str) and rule["context"]
+            context = f"[{rule['context']}] " if has_context else ""
             label = f"{rule['kind'][:3].upper()} {rule['position']:>2}"
             print(f"  {label}: {context}{rule['text'][:150]}")
     print("=" * 90)

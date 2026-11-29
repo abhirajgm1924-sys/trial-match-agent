@@ -7,3 +7,4 @@ ir_datasets>=0.5
 pandas>=2.2
 pyarrow>=17
 tqdm>=4.66
+rank_bm25>=0.2

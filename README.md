@@ -33,7 +33,7 @@ expert relevance judgments (eligible / excluded / not relevant).
 | Data | ClinicalTrials.gov API v2 client with on-disk cache; TREC 2022 topics + judgments | ✅ Session 1 |
 | Models | Provider-agnostic wrapper: Gemini (chat, free tier) and Azure AI Foundry `text-embedding-3-large` (embeddings) | ✅ Session 1 |
 | Ingestion | Own parser for the raw TREC trial XML (resumable, checksum-verified download); judged trials → Parquet; criteria cleaned and split into inclusion / exclusion rules | ✅ Session 2 |
-| Retrieval | Hybrid search (BM25 + dense) in Qdrant, evaluated on TREC | ⏳ |
+| Retrieval | Keyword (BM25), meaning (Azure `text-embedding-3-large`, 1024 dims) and hybrid (RRF) search, evaluated on TREC; resumable embedding of 26,585 trials (≈ 5.4M tokens) | ✅ Session 3 |
 | Eligibility | Criterion-level checks with structured outputs, evaluated on TREC | ⏳ |
 | Agent | LangGraph orchestration, live API tool, human-review flag | ⏳ |
 | MCP | Tools exposed as an MCP server | ⏳ |
@@ -42,8 +42,25 @@ expert relevance judgments (eligible / excluded / not relevant).
 
 ## R — Result
 
-⏳ Filled in with real numbers: retrieval NDCG@10 / recall, eligibility accuracy, cost and latency
-per patient, open-weight vs proprietary model comparison, live demo link.
+### Retrieval (Session 3)
+
+Mean over the 50 TREC 2022 patients. Search space: the 26,585 judged trials (a re-ranking
+setting, so scores are higher than official TREC runs over all 375,580 trials).
+
+| Method | nDCG@10 | P@10 | Recall@100 |
+|---|---|---|---|
+| Keyword (BM25) | 0.329 | 0.250 | 0.211 |
+| **Meaning (dense embeddings)** | **0.539** | **0.428** | **0.385** |
+| Hybrid (RRF, equal weights) | 0.498 | 0.358 | 0.340 |
+
+- Patients are described by symptoms, trials by diagnoses; embeddings bridge part of that gap,
+  word matching cannot.
+- Hybrid did **not** beat dense: with equal weights, the much weaker keyword ranking pulls the
+  stronger one down. Dense is the default; hybrid is re-tested after LLM query rewriting.
+- A patient has ~140 relevant trials on average, so Recall@100 cannot reach 1.0 (ceiling ≈ 0.7).
+
+⏳ Still to come: eligibility accuracy, cost and latency per patient, open-weight vs proprietary
+model comparison, live demo link.
 
 ## L — Learning
 

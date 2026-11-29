@@ -26,14 +26,41 @@ log = logging.getLogger(__name__)
 RETRYABLE_CODES = {429, 500, 502, 503, 504}
 
 
+def http_status(exc: Exception) -> int | None:
+    """HTTP status of an SDK error: OpenAI/Azure use `.status_code`, Gemini uses `.code`."""
+    for attr in ("status_code", "code"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int):
+            return value
+    return None
+
+
+# Errors with no HTTP reply at all: Wi-Fi drop, DNS failure, timeout, laptop waking up.
+NETWORK_ERROR_NAMES = {
+    "APIConnectionError",
+    "APITimeoutError",
+    "ConnectError",
+    "ConnectTimeout",
+    "ReadTimeout",
+    "RemoteProtocolError",
+}
+
+
+def is_network_error(exc: Exception) -> bool:
+    if isinstance(exc, ConnectionError | TimeoutError):
+        return True
+    return any(cls.__name__ in NETWORK_ERROR_NAMES for cls in type(exc).__mro__)
+
+
 def with_retries(call: Callable[[], R], attempts: int = 6, base_delay_s: float = 2.0) -> R:
     """Run `call`; on a temporary error wait 2, 4, 8, 16, 32 s (plus jitter) and try again."""
     for attempt in range(1, attempts + 1):
         try:
             return call()
-        except Exception as exc:  # SDK errors carry the HTTP status in `.code`
-            code = getattr(exc, "code", None)
-            if code not in RETRYABLE_CODES or attempt == attempts:
+        except Exception as exc:
+            code = http_status(exc)
+            retryable = code in RETRYABLE_CODES or is_network_error(exc)
+            if not retryable or attempt == attempts:
                 raise
             delay = base_delay_s * 2 ** (attempt - 1) + random.uniform(0, 1)
             log.warning(
