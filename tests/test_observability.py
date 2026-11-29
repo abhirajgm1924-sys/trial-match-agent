@@ -146,5 +146,5 @@ def test_fingerprint_ignores_comments_and_docstrings():
     def c(x):
         return x + 2
 
-    assert evalgate._code(a).replace("'a'", "'b'") == evalgate._code(b)
-    assert evalgate._code(b).replace("'b'", "'c'") != evalgate._code(c)
+    assert evalgate._code(a).replace("def a", "def b") == evalgate._code(b)
+    assert evalgate._code(b).replace("def b", "def c") != evalgate._code(c)

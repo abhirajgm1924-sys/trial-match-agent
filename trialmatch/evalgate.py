@@ -12,8 +12,10 @@ from __future__ import annotations
 import ast
 import hashlib
 import inspect
+import io
 import json
 import textwrap
+import tokenize
 from pathlib import Path
 from typing import Any
 
@@ -29,12 +31,23 @@ def _hash(*parts: str) -> str:
 
 
 def _code(fn) -> str:
-    """A function's structure without comments or docstrings, so tidying text isn't a change."""
-    node = ast.parse(textwrap.dedent(inspect.getsource(fn))).body[0]
-    body = node.body
-    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
-        node.body = body[1:] or [ast.Pass()]
-    return ast.dump(node)
+    """A function's source without comments, docstring or blank lines.
+
+    Plain text on purpose: ast.dump and ast.unparse both change between Python versions,
+    and CI runs a different version than most laptops.
+    """
+    src = textwrap.dedent(inspect.getsource(fn))
+    lines = src.splitlines()
+    first = ast.parse(src).body[0].body[0]
+    if isinstance(first, ast.Expr) and isinstance(getattr(first, "value", None), ast.Constant):
+        if isinstance(first.value.value, str):
+            for i in range(first.lineno - 1, first.end_lineno):
+                lines[i] = ""
+    for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+        if tok.type == tokenize.COMMENT:
+            row, col = tok.start
+            lines[row - 1] = lines[row - 1][:col]
+    return "\n".join(line.rstrip() for line in lines if line.strip())
 
 
 def fingerprints() -> dict[str, str]:
